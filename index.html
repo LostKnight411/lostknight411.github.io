@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyMaps CSV Converter</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --text: #0f172a;
+            --border: #cbd5e1;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+            line-height: 1.5;
+        }
+
+        h1 { margin-top: 0; }
+
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin: 1.5rem 0;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        input[type="file"] {
+            border: 1px solid var(--border);
+            padding: 0.5rem;
+            border-radius: 4px;
+            background: #fff;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.6rem 1.2rem;
+            border-radius: 4px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+        button:disabled { background-color: var(--border); cursor: not-allowed; }
+
+        textarea {
+            width: 100%;
+            height: 300px;
+            padding: 1rem;
+            box-sizing: border-box;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: ui-monospace, SFMono-Regular, monospace;
+            resize: vertical;
+            white-space: pre;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>MyMaps Format Converter</h1>
+    <p>Upload a Google MyMaps CSV file to convert it into <strong>Lat, Long, Name</strong> format.</p>
+
+    <div class="controls">
+        <input type="file" id="fileInput" accept=".csv">
+        <button id="downloadBtn" disabled>Download Converted CSV</button>
+    </div>
+
+    <textarea id="outputArea" readonly placeholder="Your converted output will appear here..."></textarea>
+</div>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const outputArea = document.getElementById('outputArea');
+    const downloadBtn = document.getElementById('downloadBtn');
+    let convertedData = '';
+
+    // Listen for file upload
+    fileInput.addEventListener('change', function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const content = e.target.result;
+            processCSV(content);
+        };
+        reader.readAsText(file);
+    });
+
+    // Parse and format the data
+    function processCSV(csvText) {
+        const lines = csvText.split(/\r?\n/);
+        const resultLines = [];
+
+        // Regex explanation:
+        // Match "POINT (longitude latitude)", capture them.
+        // Match the Name right after it, capture it. Handle trailing commas.
+        const regex = /"POINT\s*\(([-\d.]+)\s+([-\d.]+)\)",(.*?)(?:,|$)/;
+
+        for (let line of lines) {
+            line = line.trim();
+            if (!line) continue;
+
+            const match = line.match(regex);
+            if (match) {
+                const lon = match[1];
+                const lat = match[2];
+                let name = match[3];
+
+                // Strip any wrapping quotes from the name if they exist
+                if (name.startsWith('"') && name.endsWith('"')) {
+                    name = name.substring(1, name.length - 1);
+                }
+
+                resultLines.push(`${lat}, ${lon}, ${name}`);
+            }
+            // Ignore the CSV headers (like 'WKT', 'name', etc.)
+        }
+
+        convertedData = resultLines.join('\n');
+        outputArea.value = convertedData;
+
+        // Enable download button if data exists
+        if (convertedData.trim().length > 0) {
+            downloadBtn.disabled = false;
+        } else {
+            downloadBtn.disabled = true;
+            outputArea.value = "No valid 'POINT' coordinates found in this file.";
+        }
+    }
+
+    // Handle file download
+    downloadBtn.addEventListener('click', function() {
+        if (!convertedData) return;
+
+        const blob = new Blob([convertedData], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'formatted_coordinates.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    });
+</script>
+</body>
+</html>
