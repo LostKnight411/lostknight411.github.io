@@ -110,6 +110,7 @@
     function processCSV(csvText) {
         const lines = csvText.split(/\r?\n/);
         const resultLines = [];
+        resultLines.push("LAT,LON,NAME");
 
         // Regex explanation:
         // Match "POINT (longitude latitude)", capture them.

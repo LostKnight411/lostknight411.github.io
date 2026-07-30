@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Round Map & Distance Table</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background-color: #f8f9fa;
+        }
+
+        #map {
+            height: 60vh;
+            width: 100%;
+        }
+
+        /* Floating control card */
+        .map-controls {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: #ffffff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .map-controls label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #333;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .map-controls select {
+            padding: 6px 10px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        /* Table Container Styling */
+        .table-container {
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .table-container h2 {
+            margin-top: 0;
+            font-size: 1.25rem;
+            color: #333;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background-color: #f1f3f5;
+            font-weight: 600;
+            color: #495057;
+        }
+
+        tr:hover {
+            background-color: #f8f9fa;
+        }
+    </style>
+</head>
+<body>
+
+<div class="map-controls">
+    <label for="roundSelect">Select Round</label>
+    <select id="roundSelect">
+        <option value="">Loading rounds...</option>
+    </select>
+</div>
+
+<div id="map"></div>
+
+<div class="table-container">
+    <h2>Submissions</h2>
+    <table>
+        <thead>
+        <tr>
+            <th>Submission</th>
+            <th>Nearest Location</th>
+            <th>Distance (km)</th>
+            <th>Distance (miles)</th>
+            <th>Points</th>
+            <th>Bonuses</th>
+        </tr>
+        </thead>
+        <tbody id="distanceTableBody">
+        <tr><td colspan="4">Select a round to view distances.</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- Leaflet & PapaParse CDN -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+<script>
+    const map = L.map('map').setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    const markersGroup = L.layerGroup().addTo(map);
+    const selectEl = document.getElementById('roundSelect');
+    const tableBody = document.getElementById('distanceTableBody');
+
+    let roundsData = [];
+
+    function parseCSV(url) {
+        return new Promise((resolve, reject) => {
+            Papa.parse(url, {
+                download: true,
+                header: true,
+                skipEmptyLines: true,
+                complete: results => resolve(results.data),
+                error: err => reject(err)
+            });
+        });
+    }
+
+    fetch('./rounds/manifest.json')
+        .then(response => {
+            if (!response.ok) throw new Error('Could not find manifest.json');
+            return response.json();
+        })
+        .then(rounds => {
+            roundsData = rounds;
+            selectEl.innerHTML = '';
+
+            if (rounds.length === 0) {
+                selectEl.innerHTML = '<option value="">No rounds found</option>';
+                return;
+            }
+
+            rounds.forEach((round, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = round.label;
+                selectEl.appendChild(option);
+            });
+
+            loadCSVRound(rounds[0].submissions, rounds[0].locations);
+        })
+        .catch(err => {
+            console.error('Error loading manifest:', err);
+            selectEl.innerHTML = '<option value="">Failed to load rounds</option>';
+        });
+
+    async function loadCSVRound(submissionsFile, locationsFile) {
+        markersGroup.clearLayers();
+        tableBody.innerHTML = '<tr><td colspan="4">Calculating distances...</td></tr>';
+
+        const locationIcon = L.icon({
+            iconUrl: 'location.png',
+            iconSize: [20, 20],
+        });
+
+        try {
+            const [submissions, locations] = await Promise.all([
+                parseCSV(`./rounds/${submissionsFile}`),
+                parseCSV(`./rounds/${locationsFile}`)
+            ]);
+
+            const bounds = [];
+            const parsedLocations = [];
+
+            // Render Location Markers
+            locations.forEach(row => {
+                const lat = parseFloat(row.LAT);
+                const lon = parseFloat(row.LON);
+                const name = row.NAME;
+
+                if (!isNaN(lat) && !isNaN(lon)) {
+                    const latLng = L.latLng(lat, lon);
+                    parsedLocations.push({ name, latLng });
+
+                    const marker = L.marker(latLng, { icon: locationIcon });
+                    marker.bindPopup(`<b>Location:</b> ${name}`);
+                    markersGroup.addLayer(marker);
+                    bounds.push([lat, lon]);
+                }
+            });
+
+            const processedSubmissions = [];
+
+            // Process Submissions & Calculate Distances
+            submissions.forEach(row => {
+                const lat = parseFloat(row.LAT);
+                const lon = parseFloat(row.LON);
+                const name = row.NAME;
+
+                if (!isNaN(lat) && !isNaN(lon)) {
+                    const subLatLng = L.latLng(lat, lon);
+
+                    const marker = L.marker(subLatLng);
+                    marker.bindPopup(`<b>Submission:</b> ${name}`);
+                    markersGroup.addLayer(marker);
+                    bounds.push([lat, lon]);
+
+                    let nearestLoc = null;
+                    let shortestDistanceMeters = Infinity;
+
+                    parsedLocations.forEach(loc => {
+                        const dist = subLatLng.distanceTo(loc.latLng);
+                        if (dist < shortestDistanceMeters) {
+                            shortestDistanceMeters = dist;
+                            nearestLoc = loc.name;
+                        }
+                    });
+
+                    processedSubmissions.push({
+                        name: name,
+                        nearestLoc: nearestLoc ? nearestLoc : 'N/A',
+                        distanceMeters: shortestDistanceMeters,
+                        distKm: nearestLoc ? (shortestDistanceMeters / 1000).toFixed(2) : 'N/A',
+                        distMiles: nearestLoc ? (shortestDistanceMeters / 1609.344).toFixed(2) : 'N/A'
+                    });
+                }
+            });
+
+            // Sort by nearest distance first (ascending)
+            processedSubmissions.sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+            // Populate Table
+            tableBody.innerHTML = '';
+            processedSubmissions.forEach(sub => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><b>${sub.name}</b></td>
+                    <td>${sub.nearestLoc}</td>
+                    <td>${sub.distKm !== 'N/A' ? `${sub.distKm} km` : 'N/A'}</td>
+                    <td>${sub.distMiles !== 'N/A' ? `${sub.distMiles} mi` : 'N/A'}</td>
+                    <td>0</td>
+                    <td>0</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            if (bounds.length > 0) {
+                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+            }
+
+        } catch (err) {
+            console.error('Error loading round data:', err);
+            tableBody.innerHTML = '<tr><td colspan="4" style="color:red;">Failed to load CSV round data. Check browser console for details.</td></tr>';
+        }
+    }
+
+    selectEl.addEventListener('change', (e) => {
+        const selectedIndex = e.target.value;
+        if (selectedIndex !== '') {
+            const selectedRound = roundsData[selectedIndex];
+            loadCSVRound(selectedRound.submissions, selectedRound.locations);
+        }
+    });
+</script>
+</body>
+</html>
