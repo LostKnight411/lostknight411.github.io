@@ -1,5 +1,4 @@
 [
 	{"label": "S3 R1 - Cheraw", "locations": "locs1.csv", "submissions": "submissions1.csv"},
-	{"label": "S3 R2 - Madrid", "locations": "locs2.csv", "submissions": "submissions2.csv"},
-	{"label": "S3 R3 - Smithfield", "locations": "locs3.csv", "submissions": "submissions3.csv"},
+	{"label": "S3 R2 - Madrid", "locations": "locs2.csv", "submissions": "submissions2.csv"}
 ]
