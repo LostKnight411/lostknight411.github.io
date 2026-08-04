@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CSV Round Map & Distance Table</title>
+    <title>Ambiguous TPG Season 3</title>
 
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -242,13 +242,18 @@
                             nearestLoc = loc.name;
                         }
                     });
+					
+					distancePoints = 1.070893*(4669000 - shortestDistanceMeters);
+					if (shortestDistanceMeters =< 100)
+						distancePoints = 5000;
 
                     processedSubmissions.push({
                         name: name,
                         nearestLoc: nearestLoc ? nearestLoc : 'N/A',
                         distanceMeters: shortestDistanceMeters,
                         distKm: nearestLoc ? (shortestDistanceMeters / 1000).toFixed(2) : 'N/A',
-                        distMiles: nearestLoc ? (shortestDistanceMeters / 1609.344).toFixed(2) : 'N/A'
+                        distMiles: nearestLoc ? (shortestDistanceMeters / 1609.344).toFixed(2) : 'N/A',
+						points: distancePoints
                     });
                 }
             });
@@ -265,7 +270,7 @@
                     <td>${sub.nearestLoc}</td>
                     <td>${sub.distKm !== 'N/A' ? `${sub.distKm} km` : 'N/A'}</td>
                     <td>${sub.distMiles !== 'N/A' ? `${sub.distMiles} mi` : 'N/A'}</td>
-                    <td>0</td>
+                    <td>points</td>
                     <td>0</td>
                 `;
                 tableBody.appendChild(tr);
